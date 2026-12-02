@@ -11,6 +11,13 @@ import streamlit as st
 GROUPS = ["Floor", "Bar", "Kitchen"]  # change here to rename / add groups
 STAFF_COLS = ["name", "group", "point"]
 
+ROTA_TO_GROUP = {
+    "restaurant manager": "Floor",
+    "table waiting": "Floor",
+    "bar": "Bar",
+    "kitchen": "Kitchen",
+}
+
 st.set_page_config(page_title="Tips splitter", page_icon="💷", layout="wide")
 
 
@@ -310,15 +317,24 @@ def page_calc():
     rota["Date"] = pd.to_datetime(rota["Date"], errors="coerce").dt.date
     rota["Recorded Hours"] = pd.to_numeric(rota["Recorded Hours"], errors="coerce").fillna(0.0)
     rota["key"] = rota["Employee Name"].fillna("").apply(norm)
+    rota["group"] = rota["Rota"].fillna("").astype(str).str.strip().str.lower().map(ROTA_TO_GROUP)
 
     valid = (rota["key"] != "") & rota["Date"].notna() & (rota["Recorded Hours"] > 0)
     in_range = rota["Date"].isin(days)
     used = rota[valid & ~rota["Ignore"] & in_range]
+    unmapped = sorted({r.strip() or "(blank)" for r in used.loc[used["group"].isna(), "Rota"].fillna("").astype(str)})
+    if unmapped:
+        st.warning("Shifts with a Rota value that has no tip group (ignored): " + ", ".join(unmapped))
+    used = used[used["group"].notna()]
+    
+    
     st.caption(
         f"{len(used)} rows used, {int(rota['Ignore'].sum())} ignored, "
         f"{int((valid & ~rota['Ignore'] & ~in_range).sum())} outside the date range."
     )
-    hours = used.groupby(["key", "Date"])["Recorded Hours"].sum()
+    hours = {}
+    for (d, g, key), h in used.groupby(["Date", "group", "key"])["Recorded Hours"].sum().items():
+        hours.setdefault((d, g), {})[key] = h
 
     # ---- staff
     staff = st.session_state.staff.copy()
