@@ -125,7 +125,7 @@ def page_inputs():
 
     today = date.today()
     st.session_state.setdefault("range", (today - timedelta(days=6), today))
-    st.session_state.setdefault("pct", {g: 0.0 for g in GROUPS})
+    st.session_state.setdefault("pct", {"Floor": 60.0, "Bar": 15.0,  "Kitchen": 25.0})
     st.session_state.setdefault("tips", {})
 
     with st.sidebar:
