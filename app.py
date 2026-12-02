@@ -1,6 +1,6 @@
 import csv
-import io
 import hmac
+import io
 import re
 from datetime import date, timedelta
 
@@ -10,7 +10,7 @@ import streamlit as st
 # ---------------------------------------------------------------- config
 GROUPS = ["Floor", "Bar", "Kitchen"]  # change here to rename / add groups
 STAFF_COLS = ["name", "group", "point"]
-
+# Which tip group a rota shift pays into (matched ignoring capitals)
 ROTA_TO_GROUP = {
     "restaurant manager": "Floor",
     "table waiting": "Floor",
@@ -97,7 +97,7 @@ def page_staff():
         st.session_state.staff_base,
         key="staff_editor",
         num_rows="dynamic",
-        use_container_width=True,
+        width="stretch",
         column_config={
             "name": st.column_config.TextColumn("Name", required=True),
             "group": group_col,
@@ -125,7 +125,7 @@ def page_inputs():
 
     today = date.today()
     st.session_state.setdefault("range", (today - timedelta(days=6), today))
-    st.session_state.setdefault("pct", {"Floor": 60.0, "Bar": 15.0,  "Kitchen": 25.0})
+    st.session_state.setdefault("pct", {g: 0.0 for g in GROUPS})
     st.session_state.setdefault("tips", {})
 
     with st.sidebar:
@@ -161,7 +161,7 @@ def page_inputs():
         st.session_state.tips_base,
         key=ekey,
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         column_config={
             "Date": st.column_config.DateColumn("Date", format="ddd DD MMM YYYY", disabled=True),
             "Tips (£)": st.column_config.NumberColumn("Tips (£)", min_value=0.0, step=1.0, format="£%.2f"),
@@ -301,7 +301,7 @@ def page_calc():
         st.session_state.rota_base,
         key="rota_editor",
         num_rows="dynamic",
-        use_container_width=True,
+        width="stretch",
         height=400,
         column_config={
             "Ignore": st.column_config.CheckboxColumn("Ignore", default=False),
@@ -326,8 +326,6 @@ def page_calc():
     if unmapped:
         st.warning("Shifts with a Rota value that has no tip group (ignored): " + ", ".join(unmapped))
     used = used[used["group"].notna()]
-    
-    
     st.caption(
         f"{len(used)} rows used, {int(rota['Ignore'].sum())} ignored, "
         f"{int((valid & ~rota['Ignore'] & ~in_range).sum())} outside the date range."
@@ -351,15 +349,12 @@ def page_calc():
         amount = tips[d]
         if amount <= 0:
             continue
-        # weight of each person in each group: points x hours (hours split across their groups)
+        # weight of each person in each group: points x hours worked on shifts of that group
         weights = {g: {} for g in GROUPS}
-        for key in staff.index:
-            h = hours.get((key, d), 0.0)
-            grps = [g for g in staff.loc[key, "group"] if g in weights]
-            if h <= 0 or not grps:
-                continue
-            for g in grps:
-                weights[g][key] = staff.loc[key, "point"] * h / len(grps)
+        for g in GROUPS:
+            for key, h in hours.get((d, g), {}).items():
+                if key in staff.index:
+                    weights[g][key] = staff.loc[key, "point"] * h
         for g in GROUPS:
             pool = amount * pct[g] / 100
             tot = sum(weights[g].values())
@@ -388,9 +383,9 @@ def page_calc():
     per_day = per_day.round(2)
 
     st.subheader("Total per person")
-    st.dataframe(per_day[["Total"]].style.format("£{:.2f}"), use_container_width=True)
+    st.dataframe(per_day[["Total"]].style.format("£{:.2f}"), width="stretch")
     st.subheader("Per person per day")
-    st.dataframe(per_day.style.format("£{:.2f}"), use_container_width=True)
+    st.dataframe(per_day.style.format("£{:.2f}"), width="stretch")
     st.download_button("Download CSV", per_day.to_csv().encode(), "tips_split.csv", "text/csv")
 
 
@@ -425,6 +420,7 @@ def login_gate():
 
 # ---------------------------------------------------------------- navigation
 login_gate()
+
 pg = st.navigation(
     [
         st.Page(page_staff, title="1. Staff", icon="👥", default=True),
