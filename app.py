@@ -171,6 +171,25 @@ def page_inputs():
         st.session_state.tips[d] = 0.0 if pd.isna(v) else float(v)
     st.metric("Total tips in range", f"£{sum(st.session_state.tips[d] for d in days):,.2f}")
 
+    # --- section 3: calculated split per group
+    st.subheader("3. Daily split by group (£)")
+    split_df = pd.DataFrame({"Date": [d.strftime("%a %d %b %Y") for d in days], "Total Tips (£)": clean_tips})
+    split_config = {
+        "Date": st.column_config.TextColumn("Date"),
+        "Total Tips (£)": st.column_config.NumberColumn("Total Tips (£)", format="£%.2f"),
+    }
+
+    total_row = {"Date": "Total", "Total Tips (£)": range_total_tips}
+    for g in GROUPS:
+        col_name = f"{g} (£)"
+        share = float(st.session_state.pct.get(g, 0.0)) / 100.0
+        split_df[col_name] = split_df["Total Tips (£)"] * share
+        total_row[col_name] = float(split_df[col_name].sum())
+        split_config[col_name] = st.column_config.NumberColumn(col_name, format="£%.2f")
+
+    split_df = pd.concat([split_df, pd.DataFrame([total_row])], ignore_index=True)
+    st.dataframe(split_df, hide_index=True, width="stretch", column_config=split_config)
+
 
 # ---------------------------------------------------------------- page 3
 def norm(s):
@@ -382,11 +401,32 @@ def page_calc():
     per_day.loc["TOTAL"] = per_day.sum()
     per_day = per_day.round(2)
 
-    st.subheader("Total per person")
-    st.dataframe(per_day[["Total"]].style.format("£{:.2f}"), width="stretch")
     st.subheader("Per person per day")
     st.dataframe(per_day.style.format("£{:.2f}"), width="stretch")
     st.download_button("Download CSV", per_day.to_csv().encode(), "tips_split.csv", "text/csv")
+
+    # ---- hours worked per person per day
+    matched_used = used[used["key"].isin(staff.index)].copy()
+    matched_used["name"] = matched_used["key"].map(staff["name"])
+
+    if not matched_used.empty:
+        hours_per_day = matched_used.pivot_table(
+            index="name", columns="Date", values="Recorded Hours", aggfunc="sum", fill_value=0.0
+        )
+        person_order = [idx for idx in per_day.index if idx != "TOTAL"]
+        extra_people = [p for p in hours_per_day.index if p not in person_order]
+        hours_per_day = hours_per_day.reindex(index=person_order + extra_people, columns=days, fill_value=0.0)
+        hours_per_day["Total"] = hours_per_day.sum(axis=1)
+        hours_per_day = hours_per_day.sort_values("Total", ascending=False)
+        hours_per_day.loc["TOTAL"] = hours_per_day.sum()
+        hours_per_day = hours_per_day.round(2)
+
+        st.subheader("Hours worked per person per day")
+        st.dataframe(hours_per_day.style.format("{:.2f}"), width="stretch")
+        st.download_button(
+            "Download hours CSV", hours_per_day.to_csv().encode(), "hours_worked.csv", "text/csv"
+        )
+
 
 
 # ---------------------------------------------------------------- login
