@@ -167,9 +167,12 @@ def page_inputs():
             "Tips (£)": st.column_config.NumberColumn("Tips (£)", min_value=0.0, step=1.0, format="£%.2f"),
         },
     )
-    for d, v in zip(days, edited["Tips (£)"]):
-        st.session_state.tips[d] = 0.0 if pd.isna(v) else float(v)
-    st.metric("Total tips in range", f"£{sum(st.session_state.tips[d] for d in days):,.2f}")
+    clean_tips = [0.0 if pd.isna(v) else float(v) for v in edited["Tips (£)"]]
+    for d, v in zip(days, clean_tips):
+        st.session_state.tips[d] = v
+
+    range_total_tips = sum(clean_tips)
+    st.metric("Total tips in range", f"£{range_total_tips:,.2f}")
 
     # --- section 3: calculated split per group
     st.subheader("3. Daily split by group (£)")
@@ -189,6 +192,7 @@ def page_inputs():
 
     split_df = pd.concat([split_df, pd.DataFrame([total_row])], ignore_index=True)
     st.dataframe(split_df, hide_index=True, width="stretch", column_config=split_config)
+
 
 
 # ---------------------------------------------------------------- page 3
